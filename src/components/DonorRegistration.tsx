@@ -1,12 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { addDonor } from '../services/donorService';
-import type { DonorInput, BloodGroup } from '../types';
+import type { BloodGroup } from '../types';
+
+// Form shape used in this component (DonorInput from types includes extra fields in the app
+// and may not match the UI-only form shape). Keep a local form type to avoid type errors.
+type FormData = {
+  name: string;
+  age: number;
+  gender: 'male' | 'female' | 'other';
+  bloodGroup: BloodGroup;
+  phoneNumber: string;
+  email: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+};
 import { MapPin } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 
 const DonorRegistration = () => {
-  const [formData, setFormData] = useState<DonorInput>({
+  const [formData, setFormData] = useState<FormData>({
     name: '',
     age: 18,
     gender: 'male',
@@ -14,11 +28,36 @@ const DonorRegistration = () => {
     phoneNumber: '',
     email: '',
     address: '',
-    isAvailable: true,
+    latitude: null,
+    longitude: null,
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [locationLoading, setLocationLoading] = useState(true);
+
+  // Capture user's location on component mount
+  useEffect(() => {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setFormData(prev => ({
+            ...prev,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          }));
+          setLocationLoading(false);
+        },
+        (error) => {
+          console.error('Location error:', error);
+          setLocationLoading(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    } else {
+      setLocationLoading(false);
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +66,17 @@ const DonorRegistration = () => {
     setSuccessMessage(null);
 
     try {
-      await addDonor(formData);
+      // Validate location is available
+      if (formData.latitude === null || formData.longitude === null) {
+        throw new Error('Location is required. Please enable location access in your browser.');
+      }
+
+      // Cast to required type since we've validated non-null values above
+      await addDonor({
+        ...formData,
+        latitude: formData.latitude,
+        longitude: formData.longitude,
+      });
       setSuccessMessage('Successfully registered as a donor!');
       setFormData({
         name: '',
@@ -37,11 +86,14 @@ const DonorRegistration = () => {
         phoneNumber: '',
         email: '',
         address: '',
-        isAvailable: true,
+        latitude: formData.latitude,
+        longitude: formData.longitude,
       });
     } catch (error) {
-      setError('Failed to register as a donor. Please try again.');
-      console.error('Error:', error);
+        // Show server / thrown error message when available to help user fix input (eg. duplicate email)
+        const message = error instanceof Error ? error.message : String(error);
+        setError(message || 'Failed to register as a donor. Please try again.');
+        console.error('Error registering donor:', error);
     } finally {
       setLoading(false);
     }
@@ -100,7 +152,7 @@ const DonorRegistration = () => {
                   id="gender"
                   required
                   value={formData.gender}
-                  onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'male' | 'female' | 'other' })}
                   className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500"
                 >
                   <option value="male">Male</option>
@@ -175,6 +227,38 @@ const DonorRegistration = () => {
                   <div className="absolute right-3 top-3 text-gray-400">
                     <MapPin className="h-5 w-5" />
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Location Status */}
+            <div className={`rounded-md p-4 ${
+              locationLoading 
+                ? 'bg-blue-50 border border-blue-200' 
+                : formData.latitude && formData.longitude
+                ? 'bg-green-50 border border-green-200'
+                : 'bg-yellow-50 border border-yellow-200'
+            }`}>
+              <div className="flex items-center gap-2">
+                <MapPin className={`h-5 w-5 ${
+                  locationLoading 
+                    ? 'text-blue-600 animate-spin' 
+                    : formData.latitude && formData.longitude
+                    ? 'text-green-600'
+                    : 'text-yellow-600'
+                }`} />
+                <div className="text-sm">
+                  {locationLoading ? (
+                    <span className="text-blue-700 font-medium">📍 Detecting your location...</span>
+                  ) : formData.latitude && formData.longitude ? (
+                    <span className="text-green-700 font-medium">
+                      ✓ Location captured: ({formData.latitude.toFixed(4)}, {formData.longitude.toFixed(4)})
+                    </span>
+                  ) : (
+                    <span className="text-yellow-700 font-medium">
+                      ⚠ Location not available. Please enable location access in browser settings.
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

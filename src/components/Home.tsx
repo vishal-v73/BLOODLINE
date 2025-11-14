@@ -1,11 +1,120 @@
-import React from 'react';
-import { Heart, Users, Clock, MapPin, Droplet, ArrowRight, Search } from 'lucide-react';
+import { Heart, Users, Clock, MapPin, Droplet, ArrowRight, Search, LogOut, User as UserIcon } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { useAuth } from '../context/AuthContext';
+import { useEffect, useState } from 'react';
+import { getDonorByEmail, updateDonorAvailability } from '../services/donorService';
+import type { Donor } from '../types';
 
 const Home = () => {
+  const { user, isAuthenticated, logout } = useAuth();
+
+  const handleLogout = () => {
+    logout();
+    window.location.href = '/';
+  };
+
+  // Local state for donor record of the logged-in user
+  const [myDonor, setMyDonor] = useState<Donor | null>(null);
+  const [toggleLoading, setToggleLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchMyDonor = async () => {
+      if (!isAuthenticated || !user?.email) return;
+      try {
+        const donor = await getDonorByEmail(user.email);
+        setMyDonor(donor);
+      } catch (err) {
+        console.error('Error fetching donor record for user:', err);
+      }
+    };
+
+    fetchMyDonor();
+  }, [isAuthenticated, user?.email]);
+
+  const handleToggleAvailability = async () => {
+    if (!myDonor) return;
+    setToggleLoading(true);
+    try {
+      const updated = await updateDonorAvailability(myDonor._id, !myDonor.isAvailable);
+      setMyDonor(updated);
+    } catch (err) {
+      console.error('Failed to update availability:', err);
+      // Could show UI toast here
+    } finally {
+      setToggleLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen">
+      {/* User Profile Section - Show only when authenticated */}
+      {isAuthenticated && user && (
+        <div className="bg-gradient-to-r from-green-50 to-emerald-50 border-b-2 border-green-200 py-6 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-green-400 to-emerald-600 flex items-center justify-center text-white">
+                  <UserIcon className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">Welcome, {user.accountType === 'organization' && user.orgName ? user.orgName : user.name}!</h3>
+                  <div className="flex flex-wrap gap-4 text-sm text-gray-600 mt-1">
+                    <span>📧 {user.email}</span>
+                    <span>🩸 Blood Type: <span className="font-semibold text-red-600">{user.bloodType}</span></span>
+                    {user.accountType === 'organization' && (
+                      <span className="text-blue-600 font-medium">🏢 {user.orgType || 'Organization'}</span>
+                    )}
+                    {user.isEmailVerified && (
+                      <span className="flex items-center gap-1 text-green-600">
+                        ✓ Email Verified
+                      </span>
+                    )}
+                    {myDonor && (
+                      <label className="inline-flex items-center cursor-pointer gap-2">
+                        {/* visually-hidden checkbox for accessibility */}
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={!!myDonor.isAvailable}
+                          onChange={handleToggleAvailability}
+                          disabled={toggleLoading}
+                          aria-label="Toggle availability"
+                        />
+
+                        {/* switch track - smaller size */}
+                        <div
+                          className={`w-10 h-5 flex items-center p-0.5 rounded-full transition-colors duration-300 ease-in-out ${
+                            myDonor.isAvailable ? 'bg-green-500' : 'bg-gray-300'
+                          }`}
+                        >
+                          {/* knob */}
+                          <div
+                            className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-300 ease-in-out ${
+                              myDonor.isAvailable ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </div>
+
+                        <span className="text-xs font-medium text-gray-700">
+                          {toggleLoading ? '...' : myDonor.isAvailable ? '✓' : '✗'}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-semibold"
+              >
+                <LogOut className="h-4 w-4" />
+                Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Hero Section with animated background */}
       <div className="relative overflow-hidden bg-gradient-to-br from-red-500 to-red-600 py-32 sm:py-40 px-4 sm:px-6 lg:px-8">
         <div className="absolute inset-0">
@@ -18,23 +127,26 @@ const Home = () => {
         <div className="relative max-w-7xl mx-auto">
           <div className="text-center">
             <h1 className="text-5xl font-extrabold text-white sm:text-6xl lg:text-7xl tracking-tight">
-              Save Lives Through
-              <span className="block mt-2 animate-gradient bg-gradient-to-r from-white via-red-100 to-white bg-clip-text text-transparent bg-300% font-black">
-                Blood Donation
-              </span>
+              {isAuthenticated ? `Welcome, ${user?.name}!` : 'Save Lives Through'}
+              {!isAuthenticated && (
+                <span className="block mt-2 animate-gradient bg-gradient-to-r from-white via-red-100 to-white bg-clip-text text-transparent bg-300% font-black">
+                  Blood Donation
+                </span>
+              )}
             </h1>
             <p className="mt-6 text-xl text-red-100 max-w-3xl mx-auto leading-relaxed">
-              Join our community of life-savers. Every donation can save up to three lives.
-              Find blood donors near you or register to become a donor today.
+              {isAuthenticated
+                ? 'You\'re all set! Start helping those in need by registering as a donor or searching for available donors in your area.'
+                : 'Join our community of life-savers. Every donation can save up to three lives. Find blood donors near you or register to become a donor today.'}
             </p>
             <div className="mt-10 flex flex-col sm:flex-row justify-center gap-4">
               <Button
-                variant="secondary"
+                variant={isAuthenticated ? 'primary' : 'secondary'}
                 size="lg"
                 className="group"
                 onClick={() => window.location.href = '/register'}
               >
-                Become a Donor
+                {isAuthenticated ? 'Register as Donor' : 'Become a Donor'}
                 <ArrowRight className="ml-2 h-5 w-5 group-hover:translate-x-1 transition-transform" />
               </Button>
               <Button

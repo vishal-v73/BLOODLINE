@@ -31,6 +31,13 @@ bloodline/
 
 ## Features
 
+- **Authentication System** 🔐
+  - Sign up with email verification
+  - Secure login with JWT tokens
+  - Password reset via email
+  - Protected routes for donors and search
+  - Session management with localStorage
+  
 - Search donors by blood group and location
 - Register as a donor
 - Real-time donor availability status
@@ -40,6 +47,14 @@ bloodline/
 
 ## Getting Started
 
+### 📚 Documentation
+
+- **[IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)** - Complete system overview and architecture
+- **[AUTH_SETUP_GUIDE.md](./AUTH_SETUP_GUIDE.md)** - Detailed authentication setup and API reference
+- **[QUICK_START_TESTING.md](./QUICK_START_TESTING.md)** - Testing guide with step-by-step scenarios
+
+### 🚀 Quick Start
+
 1. Install dependencies:
    ```bash
    npm install        # Frontend dependencies
@@ -47,17 +62,25 @@ bloodline/
    ```
 
 2. Set up environment variables:
-   - Copy `.env.example` to `.env`
-   - Update the variables as needed
+   - Copy `backend/.env.example` to `backend/.env`
+   - Update MongoDB URI and email credentials
+   - Set JWT_SECRET to a secure random string
 
-3. Start the development servers:
+3. Start MongoDB:
    ```bash
-   # Terminal 1 - Frontend
-   npm run dev
-
-   # Terminal 2 - Backend
-   cd backend && npm run dev
+   mongod  # or use Docker: docker run -d -p 27017:27017 mongo
    ```
+
+4. Start the development servers:
+   ```bash
+   # Terminal 1 - Backend
+   cd backend && npm run dev
+
+   # Terminal 2 - Frontend
+   npm run dev
+   ```
+
+5. Open browser to `http://localhost:5173`
 
 ## Technologies Used
 

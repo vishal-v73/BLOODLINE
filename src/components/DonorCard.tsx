@@ -1,5 +1,5 @@
 import React from 'react';
-import { Phone, Mail, MapPin, Calendar, Clock } from 'lucide-react';
+import { Phone, Mail, MapPin, Calendar } from 'lucide-react';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -14,6 +14,7 @@ interface DonorCardProps {
     age: number;
     isAvailable: boolean;
     lastDonation?: Date;
+    organizationName?: string;
   };
   onContact?: () => void;
 }
@@ -36,9 +37,11 @@ export const DonorCard: React.FC<DonorCardProps> = ({ donor, onContact }) => {
           <div className="flex items-start justify-between mb-4">
             <div>
               <h3 className="text-xl font-semibold text-gray-900 group-hover:text-red-600 transition-colors">
-                {donor.name}
+                {donor.organizationName ? `🏢 ${donor.organizationName}` : donor.name}
               </h3>
-              <p className="text-gray-500 text-sm mt-1">Age: {donor.age} years</p>
+              <p className="text-gray-500 text-sm mt-1">
+                {donor.organizationName ? `Registered by: ${donor.name}` : `Age: ${donor.age} years`}
+              </p>
             </div>
             <Badge
               variant={donor.isAvailable ? 'success' : 'error'}

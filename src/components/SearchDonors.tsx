@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { getDonorsByBloodGroup } from '../services/donorService';
 import type { Donor, BloodGroup } from '../types';
 import { Search, Droplet, Phone, Mail, MapPin } from 'lucide-react';
@@ -9,20 +9,109 @@ const SearchDonors = () => {
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('A+');
   const [donors, setDonors] = useState<Donor[]>([]);
   const [loading, setLoading] = useState(false);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [range, setRange] = useState<number>(50); // Start with 50km range
+  const [locationLoading, setLocationLoading] = useState<boolean>(true);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [noResultsMessage, setNoResultsMessage] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Capture user location on component mount
+  useEffect(() => {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setLatitude(position.coords.latitude);
+          setLongitude(position.coords.longitude);
+          setLocationLoading(false);
+          setLocationError(null);
+        },
+        (error) => {
+          console.error('Location error:', error);
+          setLocationError('Unable to access location. Searching without distance filtering.');
+          setLocationLoading(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    } else {
+      setLocationError('Geolocation not supported by your browser');
+      setLocationLoading(false);
+    }
+  }, []);
 
   const handleSearch = async () => {
     if (!bloodGroup) return;
 
     setLoading(true);
+    setNoResultsMessage(false);
+    setError(null);
     try {
-      const foundDonors = await getDonorsByBloodGroup(bloodGroup);
+      // Pass location and range to search if available
+      const foundDonors = await getDonorsByBloodGroup(
+        bloodGroup,
+        latitude ?? undefined,
+        longitude ?? undefined,
+        range
+      );
+      
       setDonors(foundDonors || []); // Ensure donors is always an array
+      
+      // Show message if no results found
+      if ((!foundDonors || foundDonors.length === 0) && latitude && longitude) {
+        setNoResultsMessage(true);
+      }
     } catch (error) {
       console.error('Error:', error);
-      alert('Failed to find donors. Please try again.');
+      const errorMsg = error instanceof Error ? error.message : 'Failed to find donors. Please try again.';
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleIncreaseRange = async () => {
+    const newRange = range + 50;
+    setRange(newRange);
+    
+    setLoading(true);
+    setNoResultsMessage(false);
+    setError(null);
+    try {
+      const foundDonors = await getDonorsByBloodGroup(
+        bloodGroup,
+        latitude ?? undefined,
+        longitude ?? undefined,
+        newRange
+      );
+      
+      setDonors(foundDonors || []);
+      
+      if ((!foundDonors || foundDonors.length === 0) && latitude && longitude) {
+        setNoResultsMessage(true);
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      const errorMsg = error instanceof Error ? error.message : 'Failed to find donors. Please try again.';
+      setError(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Calculate distance between two coordinates (Haversine formula)
+  const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371; // Earth's radius in km
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c); // Return distance in km
   };
 
   return (
@@ -33,8 +122,38 @@ const SearchDonors = () => {
             Find Blood Donors
           </h2>
           <p className="mt-3 text-xl text-gray-500">
-            Search for blood donors by blood group
+            Search for blood donors by blood group {latitude && longitude && `within ${range}km of your location`}
           </p>
+        </div>
+
+        {/* Location Status */}
+        <div className={`mt-6 rounded-md p-4 max-w-2xl mx-auto ${
+          locationLoading
+            ? 'bg-blue-50 border border-blue-200'
+            : locationError
+            ? 'bg-yellow-50 border border-yellow-200'
+            : 'bg-green-50 border border-green-200'
+        }`}>
+          <div className="flex items-center gap-2">
+            <MapPin className={`h-5 w-5 ${
+              locationLoading
+                ? 'text-blue-600 animate-spin'
+                : locationError
+                ? 'text-yellow-600'
+                : 'text-green-600'
+            }`} />
+            <div className="text-sm">
+              {locationLoading ? (
+                <span className="text-blue-700 font-medium">📍 Detecting your location...</span>
+              ) : locationError ? (
+                <span className="text-yellow-700 font-medium">{locationError}</span>
+              ) : (
+                <span className="text-green-700 font-medium">
+                  ✓ Location captured: ({latitude?.toFixed(4)}, {longitude?.toFixed(4)})
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="mt-10">
@@ -62,6 +181,13 @@ const SearchDonors = () => {
               {loading ? 'Searching...' : 'Search Donors'}
             </Button>
           </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="mt-6 bg-red-50 border border-red-200 rounded-md p-4 max-w-2xl mx-auto">
+              <p className="text-red-700 font-medium">❌ {error}</p>
+            </div>
+          )}
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {donors.map((donor) => (
@@ -95,6 +221,16 @@ const SearchDonors = () => {
                     <MapPin className="w-4 h-4 mr-2" />
                     <span>{donor.address}</span>
                   </div>
+                  
+                  {/* Show distance if location is available */}
+                  {latitude && longitude && donor.latitude && donor.longitude && (
+                    <div className="flex items-center text-blue-600 font-medium">
+                      <MapPin className="w-4 h-4 mr-2" />
+                      <span>
+                        📍 {calculateDistance(latitude, longitude, donor.latitude, donor.longitude)}km away
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {donor.lastDonation && (
@@ -106,9 +242,25 @@ const SearchDonors = () => {
             ))}
           </div>
 
-          {donors.length === 0 && !loading && (
+          {/* No results message with option to increase range */}
+          {noResultsMessage && (
+            <div className="text-center mt-10 bg-yellow-50 border border-yellow-200 rounded-md p-6 max-w-2xl mx-auto">
+              <p className="text-gray-700 font-medium mb-4">
+                No donors found within {range}km. Try expanding your search range.
+              </p>
+              <Button
+                onClick={handleIncreaseRange}
+                disabled={loading}
+                className="bg-yellow-600 hover:bg-yellow-700"
+              >
+                {loading ? 'Searching...' : `Search ${range + 50}km radius`}
+              </Button>
+            </div>
+          )}
+
+          {donors.length === 0 && !loading && !noResultsMessage && (
             <div className="text-center mt-10">
-              <p className="text-gray-500">No donors found. Try a different blood group.</p>
+              <p className="text-gray-500">No donors found. Try searching for a different blood group.</p>
             </div>
           )}
         </div>

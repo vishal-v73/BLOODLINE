@@ -11,6 +11,9 @@ export interface Donor {
   gender: string;
   isAvailable: boolean;
   lastDonation?: Date;
+  latitude: number;
+  longitude: number;
+  organizationName?: string;
   createdAt: Date;
   updatedAt: Date;
 }

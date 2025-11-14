@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { Donor, DonorInput, BloodGroup } from '../types';
+import type { Donor, BloodGroup } from '../types';
 
 // API Response Types
 interface ServerResponse<T> {
@@ -19,11 +19,27 @@ const api = axios.create({
   timeout: 10000,
 });
 
+// Request interceptor - add Authorization header
+api.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (err) {
+    // ignore localStorage errors
+  }
+  return config;
+});
+
 // Response interceptor
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const errorMessage = error?.response?.data?.message || error?.message || 'An error occurred';
+    // Prefer server-provided `error` or `message` fields, fall back to axios message
+    const serverData = error?.response?.data;
+    const errorMessage = serverData?.error || serverData?.message || error?.message || 'An error occurred';
     throw new Error(errorMessage);
   }
 );
@@ -40,10 +56,22 @@ export const donorApi = {
     }
   },
 
-  // Get donors by blood group
-  getDonorsByBloodGroup: async (bloodGroup: BloodGroup): Promise<Donor[]> => {
+  // Get donors by blood group with optional location-based filtering
+  getDonorsByBloodGroup: async (
+    bloodGroup: BloodGroup,
+    latitude?: number,
+    longitude?: number,
+    range?: number
+  ): Promise<Donor[]> => {
     try {
-      const response = await api.get<ServerResponse<Donor[]>>(`/donors/${bloodGroup}`);
+      const params = new URLSearchParams();
+      if (latitude !== undefined) params.append('latitude', latitude.toString());
+      if (longitude !== undefined) params.append('longitude', longitude.toString());
+      if (range !== undefined) params.append('range', range.toString());
+
+      const response = await api.get<ServerResponse<Donor[]>>(
+        `/donors/${bloodGroup}?${params.toString()}`
+      );
       return response.data.data;
     } catch (error) {
       throw error;
@@ -51,7 +79,8 @@ export const donorApi = {
   },
 
   // Create new donor
-  createDonor: async (donor: DonorInput): Promise<Donor> => {
+  // Accept a plain object matching the server's expected donor fields
+  createDonor: async (donor: Record<string, any>): Promise<Donor> => {
     try {
       const response = await api.post<ServerResponse<Donor>>('/donors', donor);
       return response.data.data;
@@ -80,6 +109,16 @@ export const donorApi = {
   deleteDonor: async (id: string): Promise<void> => {
     try {
       await api.delete(`/donors/${id}`);
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Get all donors for admin dashboard
+  getAdminDonors: async (): Promise<Donor[]> => {
+    try {
+      const response = await api.get<ServerResponse<Donor[]>>('/donors/admin/my-donors');
+      return response.data.data;
     } catch (error) {
       throw error;
     }

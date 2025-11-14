@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import connectDB from './config/db';
 import donorRoutes from './Routes/donor.routes';
+import authRoutes from './Routes/auth.routes';
 
 // Load environment variables
 dotenv.config();
@@ -60,6 +61,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 });
 
 // API routes
+app.use('/api/auth', authRoutes);
 app.use('/api/donors', donorRoutes);
 
 // 404 handler
